@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>臨時スタッフ給与計算アプリ</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <style>
+    :root{
+      --bg:#f5f1e6;          /* 木目っぽい淡ベージュ */
+      --ink:#4b3f2f;         /* 文字ブラウン */
+      --brand:#8b5e3c;       /* 濃ブラウン（ヘッダー/ボタン） */
+      --brand-2:#a67b5b;     /* ボタン通常 */
+      --line:#d9c2a8;        /* 区切り線/淡ブラウン */
+      --field:#fff;          /* 入力背景 */
+    }
+    *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+    body{
+      margin:0;background:var(--bg);color:var(--ink);
+      font-family: system-ui, -apple-system, "Helvetica Neue", Arial, "Noto Sans JP", sans-serif;
+      line-height:1.5;font-size:16px;
+    }
+    header{
+      position:sticky;top:0;z-index:10;
+      background:var(--brand);color:#fff;text-align:center;
+      padding:14px 16px;font-size:20px;font-weight:700;
+      box-shadow:0 2px 8px rgba(0,0,0,.18);
+    }
+    nav{
+      position:sticky;top:56px;z-index:9;
+      display:flex;gap:8px;padding:10px;background:#e9dfd2;border-bottom:1px solid var(--line);
+    }
+    .tab{
+      flex:1;border:none;border-radius:12px;padding:12px 10px;
+      background:var(--brand-2);color:#fff;font-weight:700;font-size:16px;
+    }
+    .tab[aria-current="page"]{background:var(--brand)}
+    .container{padding:14px 14px 80px;max-width:720px;margin:0 auto}
+    h2{font-size:18px;margin:10px 0 8px;border-left:4px solid var(--brand);padding-left:8px}
+    .card{
+      background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0;
+      box-shadow:0 2px 6px rgba(0,0,0,.06);
+    }
+    label{display:block;font-size:14px;margin:10px 0 6px;color:#6b4f3b}
+    input,select,textarea{
+      width:100%;background:var(--field);border:1px solid #c2a78e;border-radius:10px;
+      padding:12px 14px;font-size:18px;outline:none;
+    }
+    input[type="number"]{appearance:textfield}
+    input::-webkit-outer-spin-button,input::-webkit-inner-spin-button{appearance:none;margin:0}
+    .row{display:grid;gap:10px}
+    @media(min-width:560px){ .row-2{grid-template-columns:1fr 1fr} }
+    .btn{
+      display:inline-flex;align-items:center;justify-content:center;gap:8px;
+      padding:12px 16px;border:none;border-radius:12px;background:var(--brand-2);
+      color:#fff;font-weight:700;font-size:18px;min-height:48px;width:100%;
+    }
+    .btn.secondary{background:#6d4f3b}
+    .btn.warn{background:#b54b4b}
+    .btn.ghost{background:#eee;color:#444}
+    .toolbar{display:flex;gap:10px}
+    .toolbar .btn{flex:1}
+    .muted{color:#7a6a58;font-size:14px}
+    .result{
+      font-weight:800;margin-top:8px;border-top:1px dashed var(--line);padding-top:8px;
+      font-size:18px
+    }
+    .list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+    .item{
+      background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;
+      display:flex;align-items:center;justify-content:space-between;gap:8px
+    }
+    .item-main{min-width:0}
+    .item-title{font-weight:700}
+    .item-sub{font-size:13px;color:#7a6a58}
+    .item-actions{display:flex;gap:6px}
+    .hidden{display:none}
+    .total-pill{
+      display:inline-block;background:#efeadf;border:1px solid var(--line);border-radius:999px;
+      padding:6px 12px;font-weight:700
+    }
+    /* 小さな端末でもタップしやすく */
+    @media(max-width:420px){
+      header{font-size:18px}
+      .tab{font-size:15px;padding:10px 8px}
+      input,select,textarea{font-size:17px}
+      .btn{font-size:17px}
+    }
+  </style>
+</head>
+<body>
+  <header>臨時スタッフ給与計算アプリ</header>
+
+  <nav>
+    <button class="tab" id="tab-payment" aria-current="page" onclick="showPage('payment')">支払入力</button>
+    <button class="tab" id="tab-history" onclick="showPage('history')">履歴</button>
+    <button class="tab" id="tab-settings" onclick="showPage('settings')">設定</button>
+  </nav>
+
+  <div class="container">
+    <!-- 支払入力 -->
+    <section id="page-payment">
+      <div class="card">
+        <h2>支払入力</h2>
+        <div class="row row-2">
+          <div>
+            <label>施術日</label>
+            <input type="date" id="payDate" />
+          </div>
+          <div>
+            <label>施術人数（最大20）</label>
+            <input type="number" id="numPeople" min="0" max="20" inputmode="numeric" />
+          </div>
+        </div>
+
+        <div class="row row-2">
+          <div>
+            <label>スタッフ</label>
+            <select id="staffSelect"></select>
+          </div>
+          <div>
+            <label>施設</label>
+            <select id="facilitySelect"></select>
+          </div>
+        </div>
+
+        <div class="card" style="background:#f8f4ec">
+          <div class="row row-2">
+            <div>
+              <div class="muted">給与（人数 × 単価）</div>
+              <div id="salaryBox" class="item-title">0円</div>
+            </div>
+            <div>
+              <div class="muted">交通費（距離 × 単価 × 往復）</div>
+              <div id="fareBox" class="item-title">0円</div>
+            </div>
+          </div>
+          <div class="result">合計：<span id="totalBox">0円</span></div>
+          <div class="muted" id="distanceHint"></div>
+        </div>
+
+        <div class="toolbar">
+          <button class="btn" onclick="savePayment()">確認して登録</button>
+          <button class="btn ghost" onclick="resetPayment()">クリア</button>
+        </div>
+        <div class="muted" style="margin-top:8px">
+          当日の支払い合計：<span class="total-pill" id="todayTotal">0円</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 履歴 -->
+    <section id="page-history" class="hidden">
+      <div class="card">
+        <h2>履歴</h2>
+        <label>月を選択</label>
+        <select id="monthSelect" onchange="renderHistory()"></select>
+
+        <div class="toolbar" style="margin:10px 0">
+          <button class="btn secondary" onclick="exportCSV()">CSV出力</button>
+        </div>
+
+        <div id="historyList" class="list"></div>
+
+        <div class="card" style="margin-top:14px;background:#f8f4ec">
+          <div class="row row-2">
+            <div>月合計（給与）：<span id="sumSalary">0円</span></div>
+            <div>月合計（交通費）：<span id="sumFare">0円</span></div>
+          </div>
+          <div class="result">月合計（総額）：<span id="sumTotal">0円</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 設定 -->
+    <section id="page-settings" class="hidden">
+      <div class="card">
+        <h2>単価設定</h2>
+        <div class="row row-2">
+          <div>
+            <label>一人当たりの施術単価（円）</label>
+            <input type="number" id="unitWage" min="0" value="1000" />
+          </div>
+          <div>
+            <label>交通費単価（1kmあたり・円）</label>
+            <input type="number" id="unitFare" min="0" value="25" />
+          </div>
+        </div>
+        <button class="btn" onclick="saveRates()">保存</button>
+      </div>
+
+      <div class="card">
+        <h2>スタッフ</h2>
+        <div class="row">
+          <input type="text" id="staffName" placeholder="氏名" />
+          <input type="text" id="staffAddress" placeholder="住所（任意）" />
+          <button class="btn" onclick="addOrUpdateStaff()">追加/更新</button>
+        </div>
+        <div id="staffList" class="list"></div>
+      </div>
+
+      <div class="card">
+        <h2>施設</h2>
+        <div class="row">
+          <input type="text" id="facilityName" placeholder="施設名" />
+          <input type="text" id="facilityAddress" placeholder="住所（任意）" />
+          <input type="number" id="facilityDistance" placeholder="自宅からの距離(km)" inputmode="decimal" />
+          <button class="btn" onclick="addOrUpdateFacility()">追加/更新</button>
+        </div>
+        <div id="facilityList" class="list"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Firebase v10 CDN（モジュラーSDK） -->
+  <script type="module">
+    // ==== 1) ここを書き換えてください（Firebase設定） ====
+    // Firebaseコンソールの「プロジェクト設定」→「マイアプリ（ウェブ）」で取得した値を貼り付け
+    const firebaseConfig = {
+      apiKey: "FIREBASE_CONFIG_HERE",
+      authDomain: "FIREBASE_CONFIG_HERE",
+      projectId: "FIREBASE_CONFIG_HERE",
+      storageBucket: "FIREBASE_CONFIG_HERE",
+      messagingSenderId: "FIREBASE_CONFIG_HERE",
+      appId: "FIREBASE_CONFIG_HERE",
+    };
+    // ===============================================
+
+    // ==== Firebase 初期化 ====
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import {
+      getAuth, onAuthStateChanged, signInAnonymously
+    } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import {
+      getFirestore, collection, addDoc, getDocs, doc, setDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp, query, orderBy
+    } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // ==== UIユーティリティ ====
+    const ¥ = (id)=>document.getElementById(id);
+    const fmtYen = (n)=> (isNaN(n)?0:n).toLocaleString('ja-JP') + "円";
+    const toNumber = (v)=> {
+      const n = typeof v==="string" ? parseFloat(v) : v;
+      return isNaN(n) ? 0 : n;
+    };
+
+    // ==== グローバル状態 ====
+    let user = null;
+
+    // Firestore コレクション参照
+    const colSettings = ()=> doc(db, "settings", user.uid); // 単価などをユーザー毎に1ドキュメント
+    const colStaffs   = ()=> collection(db, "users", user.uid, "staffs");
+    const colFacilities = ()=> collection(db, "users", user.uid, "facilities");
+    const colPayments = ()=> collection(db, "users", user.uid, "payments");
+
+    // ローカルキャッシュ（UIレンダリング用）
+    let settings = { unitWage:1000, unitFare:25 };
+    let staffs = [];
+    let facilities = [];
+    let payments = [];
+
+    // ==== 認証：匿名ログイン ====
+    onAuthStateChanged(auth, async (u)=>{
+      if(!u){
+        await signInAnonymously(auth);
+        return;
+      }
+      user = u;
+
+      // 初回設定の確保
+      await ensureSettings();
+
+      // リアルタイム購読（CRUD反映）
+      subscribeCollections();
+
+      // 初期UI
+      showPage('payment');
+    });
+
+    async function ensureSettings(){
+      // settings ドキュメントを merge: true で作成/更新
+      await setDoc(colSettings(), { unitWage: settings.unitWage, unitFare: settings.unitFare }, { merge:true });
+      // 最新値を読みにいく
+      const snap = await getDocs(query(collection(db, "settings"))); // 共有防止のため本来は doc 単体取得でOKだがCDN簡便化
+      // ↑ CDN制約で doc(getDoc) を避けるための簡易措置。運用では getDoc(colSettings()) を推奨。
+    }
+
+    function subscribeCollections(){
+      // 設定
+      // getDoc がベターだが、ここでは onSnapshot(doc) を使用
+      import("https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js").then(async ({onSnapshot, doc})=>{
+        onSnapshot(colSettings(), (d)=>{
+          if(d.exists()){
+            const data = d.data();
+            settings.unitWage = toNumber(data.unitWage ?? 1000);
+            settings.unitFare = toNumber(data.unitFare ?? 25);
+            // 設定画面の値に反映
+            if(¥("unitWage")) ¥("unitWage").value = settings.unitWage;
+            if(¥("unitFare")) ¥("unitFare").value = settings.unitFare;
+            updateCalculationBoxes();
+          }
+        });
+      });
+
+      // スタッフ
+      onSnapshot(colStaffs(), (snap)=>{
+        staffs = snap.docs.map(d=>({ id:d.id, ...d.data() }));
+        renderStaffs();
+        renderStaffSelect();
+      });
+
+      // 施設
+      onSnapshot(colFacilities(), (snap)=>{
+        facilities = snap.docs.map(d=>({ id:d.id, ...d.data() }));
+        renderFacilities();
+        renderFacilitySelect();
+        updateCalculationBoxes();
+      });
+
+      // 支払い（並び順：日付降順）
+      onSnapshot(query(colPayments(), orderBy("dateISO","desc")), (snap)=>{
+        payments = snap.docs.map(d=>({ id:d.id, ...d.data() }));
+        renderHistory();
+        updateTodayTotal();
+      });
+    }
+
+    // ==== ページ切替 ====
+    function showPage(name){
+      ["payment","history","settings"].forEach(p=>{
+        const page = ¥(`page-${p}`);
+        const tab  = ¥(`tab-${p}`);
+        if(!page || !tab) return;
+        const active = (p===name);
+        page.classList.toggle("hidden", !active);
+        tab.setAttribute("aria-current", active ? "page" : "false");
+      });
+      if(name==="payment"){ renderPaymentPageOnce(); }
+      if(name==="history"){ renderHistory(); }
+      if(name==="settings"){ renderSettingsPageOnce(); }
+    }
+
+    // ==== 設定：保存 ====
+    async function saveRates(){
+      const unitWage = toNumber(¥("unitWage").value);
+      const unitFare = toNumber(¥("unitFare").value);
+      await updateDoc(colSettings(), { unitWage, unitFare }).catch(async(e)=>{
+        // 初回は update 失敗の可能性→ setDoc で作成
+        await setDoc(colSettings(), { unitWage, unitFare }, { merge:true });
+      });
+      settings.unitWage = unitWage;
+      settings.unitFare = unitFare;
+      alert("単価を保存しました");
+      updateCalculationBoxes();
+    }
+
+    // ==== スタッフ CRUD ====
+    async function addOrUpdateStaff(){
+      const name = ¥("staffName").value.trim();
+      const address = ¥("staffAddress").value.trim();
+      if(!name){ alert("氏名を入力してください"); return; }
+
+      // 既存チェック（同名更新の簡易運用）
+      const exist = staffs.find(s=>s.name===name);
+      if(exist){
+        await updateDoc(doc(colStaffs(), exist.id), { name, address });
+      }else{
+        await addDoc(colStaffs(), { name, address, createdAt: serverTimestamp() });
+      }
+      ¥("staffName").value = "";
+      ¥("staffAddress").value = "";
+    }
+    async function editStaff(id){
+      const s = staffs.find(x=>x.id===id); if(!s) return;
+      const name = prompt("氏名を編集", s.name) ?? s.name;
+      const address = prompt("住所を編集", s.address ?? "") ?? (s.address ?? "");
+      await updateDoc(doc(colStaffs(), id), { name:name.trim(), address:address.trim() });
+    }
+    async function deleteStaff(id){
+      if(!confirm("このスタッフを削除しますか？")) return;
+      await deleteDoc(doc(colStaffs(), id));
+    }
+
+    // ==== 施設 CRUD ====
+    async function addOrUpdateFacility(){
+      const name = ¥("facilityName").value.trim();
+      const address = ¥("facilityAddress").value.trim();
+      const distanceKm = toNumber(¥("facilityDistance").value);
+      if(!name){ alert("施設名を入力してください"); return; }
+      if(distanceKm<=0){ if(!confirm("距離(km)が0です。よろしいですか？")) return; }
+
+      const exist = facilities.find(f=>f.name===name);
+      const payload = { name, address, distanceKm, updatedAt: serverTimestamp() };
+      if(exist){
+        await updateDoc(doc(colFacilities(), exist.id), payload);
+      }else{
+        await addDoc(colFacilities(), { ...payload, createdAt: serverTimestamp() });
+      }
+      ¥("facilityName").value = "";
+      ¥("facilityAddress").value = "";
+      ¥("facilityDistance").value = "";
+    }
+    async function editFacility(id){
+      const f = facilities.find(x=>x.id===id); if(!f) return;
+      const name = prompt("施設名を編集", f.name) ?? f.name;
+      const address = prompt("住所を編集", f.address ?? "") ?? (f.address ?? "");
+      const distanceStr = prompt("距離(km)を編集（数字）", String(f.distanceKm ?? 0)) ?? String(f.distanceKm ?? 0);
+      const distanceKm = toNumber(distanceStr);
+      await updateDoc(doc(colFacilities(), id), { name:name.trim(), address:address.trim(), distanceKm });
+    }
+    async function deleteFacility(id){
+      if(!confirm("この施設を削除しますか？")) return;
+      await deleteDoc(doc(colFacilities(), id));
+    }
+
+    // ==== 支払入力 計算 & 保存 ====
+    function renderPaymentPageOnce(){
+      // 施術日：デフォルトを今日に
+      if(!¥("payDate").value){
+        const t = new Date(); const m = (t.getMonth()+1+"").padStart(2,"0"); const d = (t.getDate()+"").padStart(2,"0");
+        ¥("payDate").value = `${t.getFullYear()}-${m}-${d}`;
+      }
+      // 監視
+      ["payDate","numPeople","staffSelect","facilitySelect"].forEach(id=>{
+        const el = ¥(id); if(el) el.addEventListener("input", updateCalculationBoxes);
+        if(el && el.tagName==="SELECT") el.addEventListener("change", updateCalculationBoxes);
+      });
+      renderStaffSelect();
+      renderFacilitySelect();
+      updateCalculationBoxes();
+      updateTodayTotal();
+    }
+    function renderStaffSelect(){
+      const sel = ¥("staffSelect"); if(!sel) return;
+      sel.innerHTML = staffs.map(s=>`<option value="${s.id}">${escapeHtml(s.name)}</option>`).join("");
+    }
+    function renderFacilitySelect(){
+      const sel = ¥("facilitySelect"); if(!sel) return;
+      sel.innerHTML = facilities.map(f=>`<option value="${f.id}">${escapeHtml(f.name)}</option>`).join("");
+    }
+    function getSelectedFacility(){
+      const id = ¥("facilitySelect").value;
+      return facilities.find(f=>f.id===id) || null;
+    }
+    function updateCalculationBoxes(){
+      const num = Math.min(20, Math.max(0, toNumber(¥("numPeople").value)));
+      const fac = getSelectedFacility();
+      const wage = toNumber(settings.unitWage);
+      const fareU = toNumber(settings.unitFare);
+      const distance = fac ? toNumber(fac.distanceKm) : 0;
+
+      const salary = num * wage;
+      const fare   = distance * fareU * 2; // 往復
+      const total  = salary + fare;
+
+      ¥("salaryBox").textContent = fmtYen(salary);
+      ¥("fareBox").textContent   = fmtYen(fare);
+      ¥("totalBox").textContent  = fmtYen(total);
+      ¥("distanceHint").textContent = fac ? `施設距離：${distance}km / 交通費単価：${fareU}円/km（往復計算）` : "";
+    }
+
+    async function savePayment(){
+      const dateISO = ¥("payDate").value;
+      const num = Math.min(20, Math.max(0, toNumber(¥("numPeople").value)));
+      const staffId = ¥("staffSelect").value;
+      const facilityId = ¥("facilitySelect").value;
+      const staff = staffs.find(s=>s.id===staffId);
+      const fac = facilities.find(f=>f.id===facilityId);
+      if(!dateISO){ alert("施術日を入力してください"); return; }
+      if(!staff){ alert("スタッフを選択してください"); return; }
+      if(!fac){ alert("施設を選択してください"); return; }
+
+      // 最終確認
+      const wage = toNumber(settings.unitWage);
+      const fareU = toNumber(settings.unitFare);
+      const salary = num * wage;
+      const fare   = toNumber(fac.distanceKm) * fareU * 2;
+      const total  = salary + fare;
+      const ok = confirm(
+        `以下の内容で登録します。\n\n`+
+        `日付：${dateISO}\n`+
+        `スタッフ：${staff.name}\n`+
+        `施設：${fac.name}\n`+
+        `人数：${num}\n`+
+        `給与：${salary}円\n交通費：${fare}円\n合計：${total}円`
+      );
+      if(!ok) return;
+
+      await addDoc(colPayments(), {
+        dateISO, staffId, staffName: staff.name,
+        facilityId, facilityName: fac.name,
+        num, salary, fare, total,
+        createdAt: serverTimestamp()
+      });
+      alert("登録しました");
+      updateTodayTotal();
+      // フォーム軽リセット（人数だけ0に戻す）
+      ¥("numPeople").value = "";
+      updateCalculationBoxes();
+    }
+
+    function resetPayment(){
+      const t = new Date(); const m = (t.getMonth()+1+"").padStart(2,"0"); const d = (t.getDate()+"").padStart(2,"0");
+      ¥("payDate").value = `${t.getFullYear()}-${m}-${d}`;
+      ¥("numPeople").value = "";
+      updateCalculationBoxes();
+    }
+
+    function updateTodayTotal(){
+      const today = ¥("payDate").value || new Date().toISOString().slice(0,10);
+      const sum = payments.filter(p=>p.dateISO===today)
+                          .reduce((a,b)=>a+toNumber(b.total),0);
+      ¥("todayTotal").textContent = fmtYen(sum);
+    }
+
+    // ==== 履歴 ====
+    function monthKey(dateISO){ return (dateISO||"").slice(0,7); }
+    function lastNMonths(n=12){
+      const arr=[];
+      const now = new Date();
+      for(let i=0;i<n;i++){
+        const d = new Date(now.getFullYear(), now.getMonth()-i, 1);
+        arr.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`);
+      }
+      return arr;
+    }
+    function renderHistory(){
+      // 月プルダウン
+      const sel = ¥("monthSelect");
+      const months = Array.from(new Set(payments.map(p=>monthKey(p.dateISO)))).filter(Boolean);
+      const source = months.length ? months : lastNMonths(12);
+      sel.innerHTML = source.map(m=>`<option value="${m}">${m}</option>`).join("");
+      const selected = sel.value || source[0];
+      sel.value = selected;
+
+      // リスト
+      const list = ¥("historyList");
+      list.innerHTML = "";
+      const rows = payments.filter(p=>p.dateISO?.startsWith(selected));
+      let sumSalary=0, sumFare=0, sumTotal=0;
+
+      rows.forEach(p=>{
+        sumSalary+=toNumber(p.salary);
+        sumFare+=toNumber(p.fare);
+        sumTotal+=toNumber(p.total);
+        const div = document.createElement("div");
+        div.className = "item";
+        div.innerHTML = `
+          <div class="item-main">
+            <div class="item-title">${escapeHtml(p.dateISO)} / ${escapeHtml(p.staffName)} / ${escapeHtml(p.facilityName)}</div>
+            <div class="item-sub">${p.num}人｜給与:${fmtYen(p.salary)}｜交通費:${fmtYen(p.fare)}｜合計:${fmtYen(p.total)}</div>
+          </div>
+          <div class="item-actions">
+            <button class="btn ghost" style="padding:8px 10px" onclick="editPayment('${p.id}')">編集</button>
+            <button class="btn warn"  style="padding:8px 10px" onclick="deletePayment('${p.id}')">削除</button>
+          </div>
+        `;
+        list.appendChild(div);
+      });
+
+      ¥("sumSalary").textContent = fmtYen(sumSalary);
+      ¥("sumFare").textContent = fmtYen(sumFare);
+      ¥("sumTotal").textContent = fmtYen(sumTotal);
+    }
+
+    async function editPayment(id){
+      const p = payments.find(x=>x.id===id); if(!p) return;
+
+      const dateISO = prompt("日付（YYYY-MM-DD）", p.dateISO) ?? p.dateISO;
+      const numStr  = prompt("施術人数（数字）", String(p.num)) ?? String(p.num);
+      const staffName = prompt("スタッフ名（表示用）", p.staffName) ?? p.staffName;
+      const facilityName = prompt("施設名（表示用）", p.facilityName) ?? p.facilityName;
+
+      const num = toNumber(numStr);
+      // 単価は現在の設定で再計算
+      const fac = facilities.find(f=>f.name===facilityName) || facilities.find(f=>f.id===p.facilityId);
+      const distance = fac ? toNumber(fac.distanceKm) : 0;
+      const salary = num * toNumber(settings.unitWage);
+      const fare   = distance * toNumber(settings.unitFare) * 2;
+      const total  = salary + fare;
+
+      await updateDoc(doc(colPayments(), id), {
+        dateISO, num, staffName, facilityName,
+        salary, fare, total, facilityId: fac?.id ?? p.facilityId
+      });
+      alert("更新しました");
+    }
+    async function deletePayment(id){
+      if(!confirm("この支払いを削除しますか？")) return;
+      await deleteDoc(doc(colPayments(), id));
+    }
+
+    // ==== CSV出力 ====
+    function exportCSV(){
+      const month = ¥("monthSelect").value;
+      const rows = payments.filter(p=>p.dateISO?.startsWith(month));
+      let csv = "日付,スタッフ,施設,人数,給与,交通費,合計\n";
+      rows.forEach(p=>{
+        csv += `${p.dateISO},${csvSafe(p.staffName)},${csvSafe(p.facilityName)},${p.num},${p.salary},${p.fare},${p.total}\n`;
+      });
+      const blob = new Blob([csv], {type:"text/csv;charset=utf-8"});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `payments_${month}.csv`;
+      a.click();
+    }
+
+    // ==== レンダリング（設定ページの一覧） ====
+    function renderStaffs(){
+      const box = ¥("staffList"); if(!box) return;
+      box.innerHTML = "";
+      staffs.forEach(s=>{
+        const el = document.createElement("div");
+        el.className = "item";
+        el.innerHTML = `
+          <div class="item-main">
+            <div class="item-title">${escapeHtml(s.name)}</div>
+            <div class="item-sub">${s.address ? escapeHtml(s.address) : "住所未設定"}</div>
+          </div>
+          <div class="item-actions">
+            <button class="btn ghost" style="padding:8px 10px" onclick="editStaff('${s.id}')">編集</button>
+            <button class="btn warn"  style="padding:8px 10px" onclick="deleteStaff('${s.id}')">削除</button>
+          </div>
+        `;
+        box.appendChild(el);
+      });
+    }
+    function renderFacilities(){
+      const box = ¥("facilityList"); if(!box) return;
+      box.innerHTML = "";
+      facilities.forEach(f=>{
+        const el = document.createElement("div");
+        el.className = "item";
+        el.innerHTML = `
+          <div class="item-main">
+            <div class="item-title">${escapeHtml(f.name)}（${toNumber(f.distanceKm)}km）</div>
+            <div class="item-sub">${f.address ? escapeHtml(f.address) : "住所未設定"}</div>
+          </div>
+          <div class="item-actions">
+            <button class="btn ghost" style="padding:8px 10px" onclick="editFacility('${f.id}')">編集</button>
+            <button class="btn warn"  style="padding:8px 10px" onclick="deleteFacility('${f.id}')">削除</button>
+          </div>
+        `;
+        box.appendChild(el);
+      });
+    }
+    function renderSettingsPageOnce(){
+      // 初期値は設定購読で反映済み
+      renderStaffs();
+      renderFacilities();
+    }
+
+    // ==== ヘルパー ====
+    function escapeHtml(s=""){ return s.replace(/[&<>"']/g, m=>({ "&":"&amp;","<":"&lt;",">":"&gt;", '"':"&quot;","'":"&#39;" }[m])); }
+    function csvSafe(s=""){ return `"${String(s).replace(/"/g,'""')}"`; }
+
+    // ==== グローバルに必要関数をエクスポート（ボタンから呼ぶため） ====
+    window.showPage = showPage;
+    window.saveRates = saveRates;
+    window.addOrUpdateStaff = addOrUpdateStaff;
+    window.editStaff = editStaff;
+    window.deleteStaff = deleteStaff;
+    window.addOrUpdateFacility = addOrUpdateFacility;
+    window.editFacility = editFacility;
+    window.deleteFacility = deleteFacility;
+    window.savePayment = savePayment;
+    window.resetPayment = resetPayment;
+    window.renderHistory = renderHistory;
+    window.exportCSV = exportCSV;
+  </script>
+
+  <!-- Firestore ルール例（参考・コンソールで設定してください）
+  rules_version = '2';
+  service cloud.firestore {
+    match /databases/{database}/documents {
+      // 誰でも匿名ログイン後に自分の領域だけ読書きできる例
+      match /users/{userId}/{collection}/{docId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+      match /settings/{userId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+  }
+  -->
+</body>
+</html>
